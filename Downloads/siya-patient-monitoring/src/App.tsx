@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import * as api from './api';
 import { 
   Users, 
   Bell, 
@@ -134,7 +135,7 @@ const Sidebar = ({ activeTab, onTabChange, isOpen, onClose, onLogout, onAssignSp
   );
 };
 
-const TopBar = ({ title, onEmergency, onMenuClick }: { title: string, onEmergency: () => void, onMenuClick: () => void }) => {
+const TopBar = ({ title, onEmergency, onMenuClick, emergencyLoading }: { title: string, onEmergency: () => void, onMenuClick: () => void, emergencyLoading?: boolean }) => {
   return (
     <header className="fixed top-0 right-0 left-0 lg:left-72 h-20 bg-white/80 backdrop-blur-md z-30 px-4 md:px-8 flex items-center justify-between transition-all duration-300">
       <div className="flex items-center gap-4 md:gap-8">
@@ -150,9 +151,10 @@ const TopBar = ({ title, onEmergency, onMenuClick }: { title: string, onEmergenc
       <div className="flex items-center gap-2 md:gap-6">
         <button 
           onClick={onEmergency}
-          className="bg-error text-white px-4 md:px-6 py-2 md:py-2.5 rounded-full font-bold text-xs md:text-sm shadow-lg shadow-error/20 hover:bg-error/90 transition-all active:scale-95"
+          disabled={emergencyLoading}
+          className="bg-error text-white px-4 md:px-6 py-2 md:py-2.5 rounded-full font-bold text-xs md:text-sm shadow-lg shadow-error/20 hover:bg-error/90 transition-all active:scale-95 disabled:opacity-50"
         >
-          Emergency
+          {emergencyLoading ? 'Sending...' : 'Emergency'}
         </button>
         <button 
           className="p-2 text-on-surface-variant hover:bg-surface-container rounded-full transition-colors relative"
@@ -211,7 +213,7 @@ const VitalCard = ({ vital }: any) => {
   );
 };
 
-const Dashboard = ({ patients, onSelectPatient }: { patients: Patient[], onSelectPatient: (p: Patient) => void }) => {
+const Dashboard = ({ patients, onSelectPatient, onSMS, onCall, smsLoading, callLoading }: { patients: Patient[], onSelectPatient: (p: Patient) => void, onSMS?: (id: string) => void, onCall?: (id: string) => void, smsLoading?: boolean, callLoading?: boolean }) => {
   const [selectedId, setSelectedId] = useState(patients[0].id);
   const selectedPatient = useMemo(() => patients.find(p => p.id === selectedId) || patients[0], [selectedId, patients]);
 
@@ -286,8 +288,8 @@ const Dashboard = ({ patients, onSelectPatient }: { patients: Patient[], onSelec
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <button className="bg-primary-dim text-white py-2 rounded-full text-[10px] font-bold shadow-md hover:bg-primary transition-colors">SMS</button>
-              <button className="bg-tertiary text-white py-2 rounded-full text-[10px] font-bold shadow-md hover:bg-tertiary/90 transition-colors">CALL</button>
+              <button onClick={() => onSMS?.(selectedPatient.id)} disabled={smsLoading} className="bg-primary-dim text-white py-2 rounded-full text-[10px] font-bold shadow-md hover:bg-primary transition-colors disabled:opacity-50">{smsLoading ? 'Sending...' : 'SMS'}</button>
+              <button onClick={() => onCall?.(selectedPatient.id)} disabled={callLoading} className="bg-tertiary text-white py-2 rounded-full text-[10px] font-bold shadow-md hover:bg-tertiary/90 transition-colors disabled:opacity-50">{callLoading ? 'Calling...' : 'CALL'}</button>
             </div>
           </div>
         </div>
@@ -786,6 +788,40 @@ export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
   const [isSponsorModalOpen, setIsSponsorModalOpen] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
+  const [smsLoading, setSmsLoading] = useState(false);
+  const [callLoading, setCallLoading] = useState(false);
+  const [emergencyLoading, setEmergencyLoading] = useState(false);
+
+  const showToast = useCallback((msg: string, type: 'ok' | 'err' = 'ok') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  }, []);
+
+  const handleSMS = useCallback(async (patientId: string) => {
+    setSmsLoading(true);
+    const { data, error } = await api.sendSMS(Number(patientId));
+    setSmsLoading(false);
+    if (error) showToast(`SMS failed: ${error}`, 'err');
+    else showToast(`SMS sent to ${data?.to ?? 'doctor'}`);
+  }, [showToast]);
+
+  const handleCall = useCallback(async (patientId: string) => {
+    setCallLoading(true);
+    const { data, error } = await api.makeCall(Number(patientId));
+    setCallLoading(false);
+    if (error) showToast(`Call failed: ${error}`, 'err');
+    else showToast(`Call placed to ${data?.to ?? 'doctor'}`);
+  }, [showToast]);
+
+  const handleEmergency = useCallback(async () => {
+    setEmergencyLoading(true);
+    const pid = Number(selectedPatient.id);
+    const { data, error } = await api.triggerEmergency(pid);
+    setEmergencyLoading(false);
+    if (error) showToast(`Emergency alert failed: ${error}`, 'err');
+    else showToast(`Emergency alert sent — SMS: ${data?.results?.sms}, Call: ${data?.results?.call}`);
+  }, [selectedPatient, showToast]);
 
   const handleSelectPatient = (p: Patient) => {
     setSelectedPatient(p);
@@ -816,13 +852,14 @@ export default function App() {
       <div className="lg:pl-72 transition-all duration-300">
         <TopBar 
           title={view === 'dashboard' ? 'Patient Monitoring Dashboard' : 'Patient Profile'} 
-          onEmergency={() => alert('Emergency Protocol Initiated')} 
+          onEmergency={handleEmergency}
+          emergencyLoading={emergencyLoading}
           onMenuClick={() => setIsSidebarOpen(true)}
         />
         
         <main className="pt-24 md:pt-28 pb-20 px-4 md:px-12 max-w-[1600px] mx-auto">
           {view === 'dashboard' ? (
-            <Dashboard patients={MOCK_PATIENTS} onSelectPatient={handleSelectPatient} />
+            <Dashboard patients={MOCK_PATIENTS} onSelectPatient={handleSelectPatient} onSMS={handleSMS} onCall={handleCall} smsLoading={smsLoading} callLoading={callLoading} />
           ) : (
             <Profile patient={selectedPatient} onBack={() => setView('dashboard')} />
           )}
@@ -840,13 +877,27 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2 opacity-80 hidden sm:flex">
             <ShieldCheck className="w-2.5 h-2.5 md:w-3 h-3" />
-            Model: Nominal
+            Model: LSTM Active
           </div>
           <div className="ml-auto opacity-60 hidden sm:block">
             Last Updated: Just Now
           </div>
         </footer>
       </div>
+
+      {/* Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 50 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 50 }}
+            className={`fixed bottom-14 left-1/2 -translate-x-1/2 z-[200] px-6 py-3 rounded-2xl shadow-xl font-bold text-sm ${toast.type === 'ok' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}
+          >
+            {toast.msg}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AlertsModal isOpen={isAlertsModalOpen} onClose={() => setIsAlertsModalOpen(false)} />
       <SponsorModal isOpen={isSponsorModalOpen} onClose={() => setIsSponsorModalOpen(false)} />

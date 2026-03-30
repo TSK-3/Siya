@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     DOCTOR_PHONE: str
     SECRET_KEY: str
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()   # ← this line was missing
 

@@ -21,7 +21,7 @@ async def ingest_vital(payload: schemas.VitalPayload, db: AsyncSession = Depends
         raise HTTPException(status_code=404, detail='Patient baseline not found')
  
     # 3. Score the reading against baseline + LSTM
-    anomaly_score, is_anomaly = await score_reading(payload, baseline)
+    anomaly_score, is_anomaly = await score_reading(payload, baseline, db)
  
     # 4. Save to database
     reading = await crud.save_reading(payload, anomaly_score, is_anomaly, db)

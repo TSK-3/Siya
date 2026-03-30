@@ -17,7 +17,7 @@ def rmssd(rr_intervals):
     diffs = np.diff(rr_intervals)
     return float(np.sqrt(np.mean(diffs**2)))
 
-def extracted_features(hr , spo2 , temp , gyro):
+def extracted_features(hr , spo2 , temp , gyro, sweat , bp):
     hr_clean = noise_filter(np.array(hr))
     rr_interval = 60000/(hr_clean+ 1e-6)
 
@@ -29,7 +29,11 @@ def extracted_features(hr , spo2 , temp , gyro):
         np.mean(temp),
         np.max(temp) - np.min(temp),
         np.sqrt(np.mean(np.array(gyro)**2)),
-        float(np.sum(np.diff(np.array(hr))>5))
+        float(np.sum(np.diff(np.array(hr))>5)),
+        np.mean(sweat),
+        np.max(sweat) - np.min(sweat),
+        np.mean(bp),
+        np.max(bp) - np.min(bp)
         ]
     return np.array(features)
 
@@ -59,7 +63,9 @@ def save_scaler(scaler,pid):
 #     fake_spo2 = [98 + np.random.randn() * 0.5 for _ in range(30)]
 #     fake_temp = [36.5 + np.random.randn() * 0.1 for _ in range(30)]
 #     fake_gyro = [np.random.randn() * 0.1 for _ in range(30)]
+#     fake_sweat = [2.0 + np.random.randn() * 0.3 for _ in range(30)]
+#     fake_bp = [120 + np.random.randn() * 5 for _ in range(30)]
 
-#     feats = extracted_features(fake_hr, fake_spo2, fake_temp, fake_gyro)
+#     feats = extracted_features(fake_hr, fake_spo2, fake_temp, fake_gyro, fake_sweat, fake_bp)
 #     print("Extracted features:", feats)
 #     print("Feature count:", len(feats))  

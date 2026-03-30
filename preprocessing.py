@@ -17,7 +17,13 @@ def rmssd(rr_intervals):
     diffs = np.diff(rr_intervals)
     return float(np.sqrt(np.mean(diffs**2)))
 
-def extracted_features(hr , spo2 , temp , gyro, sweat , bp):
+def estimated_bp(hr_ar , spo2_ar):
+    hr = np.array(hr_ar)
+    spo2= np.array(spo2_ar)
+    return (120 + (hr - 70) * 0.5 - (spo2 - 98) * 2).tolist()
+
+def extracted_features(hr , spo2 , temp , gyro, sweat):
+    bp = estimated_bp(hr, spo2)
     hr_clean = noise_filter(np.array(hr))
     rr_interval = 60000/(hr_clean+ 1e-6)
 

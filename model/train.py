@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import sys
 import os
 sys.path.append(os.path.join(os.path.dirname(__file__),'..'))
@@ -155,10 +156,29 @@ def eval_model(model,test_loader):
 
 
 if __name__ == "__main__":
-    print("Dataset Generation")
-    X, y = build_dataset(samples=500)
+    # # print("Dataset Generation")
+    # # X, y = build_dataset(samples=500)
     
+    # Load from local CSV file in model folder
+    model_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(model_dir, "training_data_6feat.csv")
+    
+    print(f"Loading data from: {csv_path}")
+    df = pd.read_csv(csv_path)
+    feature_cols = ['hr', 'spo2', 'temp', 'gyro', 'sweat', 'bp']
+
+    X = np.stack(
+    df.groupby('window_id')[feature_cols].apply(lambda g: g.values).values
+    ).astype(np.float32)   # (2000, 30, 6)
+
+    y = df.groupby('window_id')['label'].first().values.astype(np.int64)  # (2000,)
+    print(f"Loaded {len(X)} windows, {X.shape[1]} timesteps, {X.shape[2]} features")
    
+    # # Alternate: Generate synthetic data if file not found
+    # if not os.path.exists(csv_path):
+    #     print("Dataset Generation")
+    #     X, y = build_dataset(samples=500)
+    
     example_window = generate_window(0) 
     num_features = example_window.shape[1] 
     print(f"Detected {num_features} features per time step.")
@@ -172,9 +192,11 @@ if __name__ == "__main__":
     n_test = X_test.shape[0]
     X_test = scaler.transform(X_test.reshape(-1, f)).reshape(n_test, t, f)
 
-    os.makedirs("model", exist_ok=True)
-    joblib.dump(scaler, "model/scaler.pkl")
-    print("Scaler saved to model/scaler.pkl")
+    # os.makedirs("model", exist_ok=True)
+    # joblib.dump(scaler, "model/scaler.pkl")
+    scaler_path = os.path.join(model_dir, "scaler.pkl")
+    joblib.dump(scaler, scaler_path)
+    print(f"Scaler saved to {scaler_path}")
 
     X_train_t = torch.tensor(X_train, dtype=torch.float32)
     X_test_t  = torch.tensor(X_test, dtype=torch.float32)
@@ -188,11 +210,16 @@ if __name__ == "__main__":
 
    
     model = LSTM_model(input_size=num_features)
-    criterion = nn.CrossEntropyLoss()
+    y_train_tensor_for_weights = torch.tensor(Y_train, dtype=torch.long)
+    class_counts = torch.bincount(y_train_tensor_for_weights)
+    class_weights = 1.0 / class_counts.float()
+    class_weights = class_weights / class_weights.sum()
+    class_weights = class_weights.to(next(model.parameters()).device)
+    criterion = nn.CrossEntropyLoss(weight=class_weights)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
     # Training
-    for epoch in range(1, 21):
+    for epoch in range(1, 36):
         training(model, train_loader, criterion, optimizer, epoch)
         val_acc, _, _ = eval_model(model, test_loader)
         print(f" | Val Acc: {val_acc:.1f}%")
@@ -206,3 +233,8 @@ if __name__ == "__main__":
     os.makedirs("model", exist_ok=True)
     torch.save(model.state_dict(), "model/model.pth")
     print("\nModel saved to model/model.pth")
+    
+    # # Optional: Also save to model_dir (which is the script's directory)
+    model_path = os.path.join(model_dir, "model.pth")
+    torch.save(model.state_dict(), model_path)
+    print(f"Model also saved to {model_path}")
